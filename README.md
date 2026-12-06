@@ -1,5 +1,7 @@
 # vast-inspector
 
+[![CI](https://github.com/mzayeem17/vast-inspector/actions/workflows/ci.yml/badge.svg)](https://github.com/mzayeem17/vast-inspector/actions/workflows/ci.yml)
+
 **Paste a VAST, VMAP or SpringServe tag and find out why the ad won't play, before the TV does.**
 
 `vast-inspector` follows the wrapper chain hop by hop with timings, validates every response against VAST 2.0–4.4, checks CTV and SSAI readiness, checks the device macros, and explains every VAST error code. Each result leads with a verdict and then shows the evidence.
