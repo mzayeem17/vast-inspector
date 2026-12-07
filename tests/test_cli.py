@@ -1,10 +1,14 @@
 import json
+import re
+from pathlib import Path
 
+import pytest
 from conftest import FIXTURES
 from typer.testing import CliRunner
 
 from vast_inspector import __version__
 from vast_inspector.cli import app
+from vast_inspector.parse import ParseError, parse_xml
 
 runner = CliRunner()
 
@@ -86,3 +90,31 @@ def test_serve_builds_server(monkeypatch) -> None:  # type: ignore[no-untyped-de
     monkeypatch.setattr(MCPServer, "run", lambda self, transport="stdio", **kw: started.append(transport))
     assert run("serve").exit_code == 0
     assert started == ["stdio"]
+
+
+def _flat(output: str) -> str:
+    """Usage errors come in a box that wraps and colours by terminal width; keep letters only."""
+    return re.sub(r"\x1b\[[0-9;]*m|[^A-Za-z]", "", output)
+
+
+def test_unreadable_inputs_get_a_plain_message(tmp_path: Path) -> None:
+    binary = tmp_path / "blob.xml"
+    binary.write_bytes(bytes(range(128, 256)) * 4)
+    res = runner.invoke(app, ["inspect", str(binary)])
+    assert res.exit_code == 2 and "notatextfile" in _flat(res.output)
+    empty = tmp_path / "empty.xml"
+    empty.write_text("  \n")
+    assert "isempty" in _flat(runner.invoke(app, ["inspect", str(empty)]).output)
+    missing = runner.invoke(app, ["inspect", str(tmp_path / "missing.xml")])
+    assert "Nosuchfile" in _flat(missing.output)
+    utf16 = tmp_path / "tag.xml"
+    utf16.write_text('<VAST version="3.0"></VAST>', encoding="utf-16")
+    assert "empty <VAST>" in runner.invoke(app, ["inspect", str(utf16)]).output
+
+
+def test_html_and_json_answers_are_named(tmp_path: Path) -> None:
+    page = tmp_path / "page.xml"
+    page.write_text("<!DOCTYPE html><html><body>Sign in</body></html>")
+    assert "HTML page, not VAST" in runner.invoke(app, ["inspect", str(page)]).output
+    with pytest.raises(ParseError, match="JSON, not VAST"):
+        parse_xml(b'{"error": "unauthorized"}')

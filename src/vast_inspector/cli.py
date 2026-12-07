@@ -43,8 +43,19 @@ def _read_tag(tag: str) -> str:
         return sys.stdin.read()
     path = Path(tag)
     prefixes = ("http://", "https://", "//", "demo:", "springserve:", "ss:", "<")
-    if not tag.lower().startswith(prefixes) and path.is_file():
-        return path.read_text(encoding="utf-8")
+    if tag.lower().startswith(prefixes):
+        return tag
+    if path.is_file():
+        raw = path.read_bytes()
+        if not raw.strip():
+            raise typer.BadParameter(f"{tag} is empty.")
+        encoding = "utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig"
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError as exc:
+            raise typer.BadParameter(f"{tag} is not a text file (expected VAST or VMAP XML).") from exc
+    if path.suffix.lower() in (".xml", ".vast", ".vmap", ".txt") and " " not in tag.strip():
+        raise typer.BadParameter(f"No such file: {tag}")
     return tag
 
 
