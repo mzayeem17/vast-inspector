@@ -98,6 +98,11 @@ def parse_xml(data: str | bytes) -> ET.Element:
         data = data[3:]
     if not data:
         raise ParseError("Empty response: no XML at all.")
+    head = data[:200].lstrip().lower()
+    if head.startswith((b"<!doctype html", b"<html")):
+        raise ParseError("Got an HTML page, not VAST XML (a login, consent, block or error page).")
+    if head.startswith((b"{", b"[")):
+        raise ParseError("Got JSON, not VAST XML (an API error, or an OpenRTB / JSON ad endpoint).")
     try:
         root: ET.Element = SafeET.fromstring(data, forbid_dtd=True)
     except DefusedXmlException as exc:
