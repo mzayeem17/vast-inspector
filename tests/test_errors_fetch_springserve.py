@@ -182,3 +182,8 @@ def test_fetch_refuses_internal_hosts(url: str) -> None:
 def test_fetch_allow_private() -> None:
     client, clock = world({"http://127.0.0.1/v": (200, "<VAST/>")})
     assert Fetcher(client, clock=clock, allow_private=True).get("http://127.0.0.1/v").status == 200
+
+
+def test_springserve_refuses_plain_http_base_url() -> None:
+    with pytest.raises(SpringServeError, match="https://"):
+        demand_tag_url(1, email="qa@acme.example", password="x", base_url="http://console.springserve.example")

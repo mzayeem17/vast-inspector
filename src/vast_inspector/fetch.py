@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
-import ipaddress
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from urllib.parse import urlsplit
+from urllib.parse import urljoin
 
 import httpx
 
 from vast_inspector import __version__
+from vast_inspector.netguard import REFUSED, Resolver, blocked_reason, peer_blocked, system_resolver
 
 MAX_BYTES = 2_000_000
+MAX_REDIRECTS = 5
+MAX_SECONDS = 30.0  # for one response, however slowly it arrives
 DEFAULT_TIMEOUT = 5.0
 DEFAULT_UA = f"vast-inspector/{__version__} (+https://github.com/mzayeem17/vast-inspector)"
 
@@ -40,15 +42,21 @@ class Fetcher:
         headers: dict[str, str] | None = None,
         clock: Callable[[], float] = time.perf_counter,
         allow_private: bool = False,
+        max_seconds: float = MAX_SECONDS,
+        resolve: Resolver | None = None,
     ) -> None:
         self._own = client is None
-        self.client = client or httpx.Client(follow_redirects=True, max_redirects=5)
+        # Redirects are followed here, one hop at a time, so that each hop passes the network guard.
+        self.client = client or httpx.Client(follow_redirects=False)
         self.timeout = timeout
         self.max_bytes = max_bytes
         self.headers = {"User-Agent": DEFAULT_UA, "Accept": "application/xml, text/xml, */*"}
         self.headers.update(headers or {})
         self.clock = clock
         self.allow_private = allow_private
+        self.max_seconds = max_seconds
+        # Host names are looked up only on the real network: an injected client serves made-up names.
+        self._resolve = resolve or (system_resolver if self._own else None)
 
     def close(self) -> None:
         if self._own:
@@ -58,39 +66,55 @@ class Fetcher:
         url = url.strip()
         if url.startswith("//"):
             url = "https:" + url
-        if not url.lower().startswith(("http://", "https://")):
-            return FetchResult(url, None, 0.0, b"", error="Only http(s) URLs can be fetched.")
-        if not self.allow_private and _internal_host(url):
-            return FetchResult(
-                url,
-                None,
-                0.0,
-                b"",
-                error="Refused: localhost / private / link-local address (allow_private to override).",
-            )
         start = self.clock()
+        began = time.monotonic()
+        current = url
         try:
-            with self.client.stream("GET", url, headers=self.headers, timeout=self.timeout) as resp:
-                chunks: list[bytes] = []
-                size = 0
-                for chunk in resp.iter_bytes():
-                    size += len(chunk)
-                    if size > self.max_bytes:
-                        return FetchResult(
-                            url,
-                            resp.status_code,
-                            self._ms(start),
-                            b"",
-                            error=f"Response larger than {self.max_bytes:,} bytes; stopped reading.",
-                        )
-                    chunks.append(chunk)
-                return FetchResult(
-                    url,
-                    resp.status_code,
-                    self._ms(start),
-                    b"".join(chunks),
-                    content_type=resp.headers.get("content-type"),
-                )
+            for _ in range(MAX_REDIRECTS + 1):
+                if not current.lower().startswith(("http://", "https://")):
+                    return FetchResult(url, None, self._ms(start), b"", error="Only http(s) URLs can be fetched.")
+                if not self.allow_private:
+                    why = blocked_reason(current, resolve=self._resolve)
+                    if why:
+                        return FetchResult(url, None, self._ms(start), b"", error=REFUSED.format(why=why))
+                with self.client.stream("GET", current, headers=self.headers, timeout=self.timeout) as resp:
+                    if not self.allow_private:
+                        why = peer_blocked(resp)
+                        if why:
+                            return FetchResult(url, None, self._ms(start), b"", error=REFUSED.format(why=why))
+                    if resp.status_code in (301, 302, 303, 307, 308) and resp.headers.get("location"):
+                        current = urljoin(current, resp.headers["location"])
+                        continue
+                    chunks: list[bytes] = []
+                    size = 0
+                    for chunk in resp.iter_bytes():
+                        size += len(chunk)
+                        if size > self.max_bytes:
+                            return FetchResult(
+                                url,
+                                resp.status_code,
+                                self._ms(start),
+                                b"",
+                                error=f"Response larger than {self.max_bytes:,} bytes; stopped reading.",
+                            )
+                        if time.monotonic() - began > self.max_seconds:
+                            return FetchResult(
+                                url,
+                                resp.status_code,
+                                self._ms(start),
+                                b"",
+                                error=f"Still sending after {self.max_seconds:g} s; stopped reading.",
+                                timed_out=True,
+                            )
+                        chunks.append(chunk)
+                    return FetchResult(
+                        url,
+                        resp.status_code,
+                        self._ms(start),
+                        b"".join(chunks),
+                        content_type=resp.headers.get("content-type"),
+                    )
+            return FetchResult(url, None, self._ms(start), b"", error=f"More than {MAX_REDIRECTS} redirects.")
         except httpx.TimeoutException:
             return FetchResult(url, None, self._ms(start), b"", error="Timed out.", timed_out=True)
         except httpx.HTTPError as exc:
@@ -98,15 +122,3 @@ class Fetcher:
 
     def _ms(self, start: float) -> float:
         return round((self.clock() - start) * 1000, 1)
-
-
-def _internal_host(url: str) -> bool:
-    """True for localhost and literal private, loopback, link-local or reserved IPs (SSRF guard)."""
-    host = (urlsplit(url).hostname or "").lower()
-    if host in ("localhost", "") or host.endswith(".localhost"):
-        return True
-    try:
-        ip = ipaddress.ip_address(host)
-    except ValueError:
-        return False
-    return ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_unspecified

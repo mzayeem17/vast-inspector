@@ -29,6 +29,10 @@ def demand_tag_url(
     email = email or os.environ.get("SPRINGSERVE_EMAIL", "").strip()
     password = password or os.environ.get("SPRINGSERVE_PASSWORD", "").strip()
     base = (base_url or os.environ.get("SPRINGSERVE_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
+    if not base.lower().startswith("https://"):
+        raise SpringServeError(
+            "SPRINGSERVE_BASE_URL must start with https://, so the password is not sent in the clear."
+        )
     if not email or not password:
         raise SpringServeError(
             "springserve:<id> needs SPRINGSERVE_EMAIL and SPRINGSERVE_PASSWORD (a read-only API user) "
