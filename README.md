@@ -1,16 +1,38 @@
 # vast-inspector
 
 [![CI](https://github.com/mzayeem17/vast-inspector/actions/workflows/ci.yml/badge.svg)](https://github.com/mzayeem17/vast-inspector/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)
+![MCP server](https://img.shields.io/badge/MCP-server-teal.svg)
 
-**Paste a VAST, VMAP or SpringServe tag and find out why the ad won't play, before the TV does.**
-
-`vast-inspector` follows the wrapper chain hop by hop with timings, validates every response against VAST 2.0–4.4, checks CTV and SSAI readiness, checks the device macros, and explains every VAST error code. Each result leads with a verdict and then shows the evidence.
-
-It runs three ways: as a CLI, as a Python library, and as an MCP server for Claude.
-
-Part of **OpenAds by Zayeem**, open-source tools for AdOps, yield and ad troubleshooting.
+**Paste a VAST, VMAP or SpringServe tag and find out why the video ad will not play, before the TV does. An open-source VAST validator and CTV tag debugger for the command line, Python and Claude (MCP).**
 
 ![vast-inspector on the ctv-chain demo](docs/demo.svg)
+
+Part of **OpenAds by Zayeem**, open-source tools for ad ops, yield and ad troubleshooting: [OpenAds GAM](https://github.com/mzayeem17/openads-gam) · [OpenAds SpringServe](https://github.com/mzayeem17/openads-springserve) · [OpenAds Buy Side](https://github.com/mzayeem17/openads-buyside) · [vast-inspector](https://github.com/mzayeem17/vast-inspector) · [adstxt-manager](https://github.com/mzayeem17/adstxt-manager) · [schain-validator](https://github.com/mzayeem17/schain-validator) · [ad-debugger-extension](https://github.com/mzayeem17/ad-debugger-extension) · [inapp-ad-debugger](https://github.com/mzayeem17/inapp-ad-debugger) · [creative-safety-scanner](https://github.com/mzayeem17/creative-safety-scanner)
+
+> v0.1.2 · Demo mode needs no credentials and no network
+
+## Why this exists
+
+When a video ad fails, the player reports a number and nothing else. The real cause is somewhere along a chain of wrappers: a slow hop, a tag that returns nothing, a file the TV cannot play, a macro that was never filled. Finding it means opening each hop by hand and reading XML against the spec, and on connected TV you cannot even open developer tools on the device.
+
+`vast-inspector` does the reading for you. It follows the wrapper chain hop by hop with timings, validates every response against VAST 2.0 to 4.4, checks CTV and SSAI readiness and the device macros, and explains every VAST error code. Each result leads with a verdict and then shows the evidence.
+
+## What it answers
+
+- **"Why did this tag not fill or play?"** The hop that timed out, looped, returned empty or broke the spec, with the VAST error code a player would report.
+- **"Will it play on a TV?"** Whether there is a playable file at the right resolution and bitrate, or only VPAID; whether a pod fits its break.
+- **"Are my macros right?"** Device ID, IP, user agent and app bundle checked per platform (Roku, Fire TV, Android TV).
+- **"What does error 303 mean?"** Every VAST error code with its meaning, usual cause and fix.
+
+## Who it is for
+
+- **Video and CTV ad ops** troubleshooting demand tags and partner complaints.
+- **Publisher and SSP support teams** who need to show a partner exactly where a tag fails.
+- **Developers** integrating a video player or server-side ad insertion.
+
+It runs three ways: as a command-line tool, as a Python library, and as an MCP server so you can ask Claude.
 
 ## 60-second quick start (demo mode, no credentials, no network)
 
@@ -113,8 +135,6 @@ uv run pytest -m live         # opt-in: Google's public IMA sample tags (+ Sprin
 uv run ruff check . && uv run ruff format --check . && uv run mypy src
 ```
 
-The specs and versions this is built against are listed in [research-notes.md](research-notes.md).
-
 ## Limitations
 
 - Validation is rule-based, not XSD-based. The IAB XSDs are not bundled because their licence is unclear and the 4.4 schema is partial. It catches what breaks players, not every schema nit.
@@ -122,6 +142,10 @@ The specs and versions this is built against are listed in [research-notes.md](r
 - Client-mode emulation sends the request from your machine's IP, so geo-targeted demand may not fill. Use `--ip` with a public IP or `--ssai`.
 - VPAID, SIMID and OMID scripts are detected, not executed.
 - Some SSPs block datacenter IPs and unknown user agents, so a live no-fill is not always a tag problem.
+
+## Feedback
+
+If a tag is judged wrongly or a check you need is missing, please [open an issue](https://github.com/mzayeem17/vast-inspector/issues). A star helps other ad ops teams find the project.
 
 ## License
 
