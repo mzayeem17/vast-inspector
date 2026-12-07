@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -91,15 +92,21 @@ def test_serve_builds_server(monkeypatch) -> None:  # type: ignore[no-untyped-de
     assert started == ["stdio"]
 
 
+def _flat(output: str) -> str:
+    """Usage errors come in a box that wraps and colours by terminal width; keep letters only."""
+    return re.sub(r"\x1b\[[0-9;]*m|[^A-Za-z]", "", output)
+
+
 def test_unreadable_inputs_get_a_plain_message(tmp_path: Path) -> None:
     binary = tmp_path / "blob.xml"
     binary.write_bytes(bytes(range(128, 256)) * 4)
     res = runner.invoke(app, ["inspect", str(binary)])
-    assert res.exit_code == 2 and "not a text file" in res.output
+    assert res.exit_code == 2 and "notatextfile" in _flat(res.output)
     empty = tmp_path / "empty.xml"
     empty.write_text("  \n")
-    assert "is empty" in runner.invoke(app, ["inspect", str(empty)]).output
-    assert "No such file" in runner.invoke(app, ["inspect", str(tmp_path / "missing.xml")]).output
+    assert "isempty" in _flat(runner.invoke(app, ["inspect", str(empty)]).output)
+    missing = runner.invoke(app, ["inspect", str(tmp_path / "missing.xml")])
+    assert "Nosuchfile" in _flat(missing.output)
     utf16 = tmp_path / "tag.xml"
     utf16.write_text('<VAST version="3.0"></VAST>', encoding="utf-16")
     assert "empty <VAST>" in runner.invoke(app, ["inspect", str(utf16)]).output
