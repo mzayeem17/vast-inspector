@@ -36,18 +36,17 @@ It runs three ways: as a command-line tool, as a Python library, and as an MCP s
 
 ## 60-second quick start (demo mode, no credentials, no network)
 
+It is on [PyPI](https://pypi.org/project/vast-inspector/), so there is nothing to clone. `uvx` comes with [uv](https://docs.astral.sh/uv/) and runs the tool in its own environment. If you prefer pip: `pip install vast-inspector`, then run the same commands without `uvx`.
+
 ```bash
-git clone https://github.com/mzayeem17/vast-inspector.git
-cd vast-inspector
-uv sync
-uv run vast-inspector inspect demo:ctv-chain --device roku
-uv run vast-inspector demo          # list all demo scenarios
+uvx vast-inspector inspect demo:ctv-chain --device roku
+uvx vast-inspector demo          # list all demo scenarios
 ```
 
 The demo serves synthetic responses from fictional `*.example` hosts, with simulated latency. Then point it at a real tag:
 
 ```bash
-uv run vast-inspector inspect "https://your-ssp.example/vast?ifa=[IFA]&ip=[DEVICEIP]&ua=[DEVICEUA]" --device firetv
+uvx vast-inspector inspect "https://your-ssp.example/vast?ifa=[IFA]&ip=[DEVICEIP]&ua=[DEVICEUA]" --device firetv
 ```
 
 ## Features
@@ -99,7 +98,7 @@ There are four read-only tools: `inspect_vast_tag`, `explain_vast_error`, `check
 Claude Code:
 
 ```bash
-claude mcp add vast-inspector -- uv run --directory /path/to/vast-inspector vast-inspector serve
+claude mcp add vast-inspector -- uvx vast-inspector serve
 ```
 
 Claude Desktop (`claude_desktop_config.json`):
@@ -107,10 +106,7 @@ Claude Desktop (`claude_desktop_config.json`):
 ```json
 {
   "mcpServers": {
-    "vast-inspector": {
-      "command": "uv",
-      "args": ["run", "--directory", "/path/to/vast-inspector", "vast-inspector", "serve"]
-    }
+    "vast-inspector": { "command": "uvx", "args": ["vast-inspector", "serve"] }
   }
 }
 ```
@@ -119,10 +115,10 @@ Then ask: *"Inspect demo:ctv-chain as a Roku and tell me why it might not play"*
 
 ## SpringServe demand tags (optional)
 
-To inspect a demand tag by its ID, copy `.env.example` to `.env` and fill in a **read-only** SpringServe API user:
+To inspect a demand tag by its ID, create a `.env` file (template: [`.env.example`](.env.example)) and fill in a **read-only** SpringServe API user:
 
 ```bash
-uv run --env-file .env vast-inspector inspect springserve:123456 --device roku
+uvx --env-file .env vast-inspector inspect springserve:123456 --device roku
 ```
 
 The inspector only reads the tag's `vast_endpoint_url`. It never changes anything in SpringServe. Everything else works without credentials.
@@ -130,6 +126,9 @@ The inspector only reads the tag's `vast_endpoint_url`. It never changes anythin
 ## Development
 
 ```bash
+git clone https://github.com/mzayeem17/vast-inspector.git
+cd vast-inspector
+uv sync
 uv run pytest                 # unit tests, no network
 uv run pytest -m live         # opt-in: Google's public IMA sample tags (+ SpringServe if .env is set)
 uv run ruff check . && uv run ruff format --check . && uv run mypy src
