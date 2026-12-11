@@ -148,4 +148,4 @@ If a tag is judged wrongly or a check you need is missing, please [open an issue
 
 ## License
 
-MIT © Mohttashim Zayeem Chekan. OpenAds by Zayeem.
+MIT. OpenAds by Zayeem.
